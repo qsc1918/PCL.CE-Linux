@@ -249,22 +249,23 @@ if [ "$BUILD_WINDOWS" = "1" ]; then
   fi
 fi
 
-# ============ 四合一 zip ============
-if [ "$BUNDLE" = "1" ] && [ "$BUILD_LINUX" = "1" ] && [ "$BUILD_WINDOWS" = "1" ] \
-   && [ "$WANT_SINGLE" = "1" ] && [ "$WANT_FLAT" = "1" ]; then
-  # 不再复制到 staging 目录：直接按「前缀=源目录」映射写进 zip。
-  # 好处是不需要 600MB 的临时副本，也省掉一次大目录删除（会触发批量删除保护）。
-  rd="dist/_bundle_readme"
-  rm -rf "$rd" && mkdir -p "$rd"
-  write_bundle_readme "$rd"
-  echo ">>> 打包四合一 zip（约 600MB，压缩需要几分钟）"
-  python3 tools/zipdir.py "dist/release/PCL-CE-$VER-all.zip" \
-    "PCL-CE-$VER=$rd" \
-    "PCL-CE-$VER/windows-x64-single=dist/${WIN_RID}-single" \
-    "PCL-CE-$VER/windows-x64-flat=dist/${WIN_RID}-flat" \
-    "PCL-CE-$VER/linux-x64-single=dist/${LINUX_RID}-single" \
-    "PCL-CE-$VER/linux-x64-flat=dist/${LINUX_RID}-flat"
-  rm -rf "$rd"
+# ============ 分别打 4 个压缩包 ============
+if [ "$BUNDLE" = "1" ]; then
+  echo ">>> 打包（每个平台/形态一个独立 zip）"
+  # 每个包内顶层目录名带平台与形态，解压后不会互相混淆
+  pack_one() { # $1=源目录 $2=zip 名 $3=包内顶层名
+    local src="$1" zip="$2" top="$3"
+    [ -d "$src" ] || return 0
+    python3 tools/zipdir.py "dist/release/$zip" "$top=$src"
+  }
+  if [ "$WANT_SINGLE" = "1" ]; then
+    [ -d "dist/${WIN_RID}-single" ]   && pack_one "dist/${WIN_RID}-single"   "PCL-CE-$VER-windows-x64-single.zip" "PCL-CE-$VER-windows-x64-single"
+    [ -d "dist/${LINUX_RID}-single" ] && pack_one "dist/${LINUX_RID}-single" "PCL-CE-$VER-linux-x64-single.zip"   "PCL-CE-$VER-linux-x64-single"
+  fi
+  if [ "$WANT_FLAT" = "1" ]; then
+    [ -d "dist/${WIN_RID}-flat" ]   && pack_one "dist/${WIN_RID}-flat"   "PCL-CE-$VER-windows-x64-flat.zip" "PCL-CE-$VER-windows-x64-flat"
+    [ -d "dist/${LINUX_RID}-flat" ] && pack_one "dist/${LINUX_RID}-flat" "PCL-CE-$VER-linux-x64-flat.zip"   "PCL-CE-$VER-linux-x64-flat"
+  fi
 fi
 
 # ---------- 汇总 ----------

@@ -267,7 +267,11 @@
                                 </ScrollViewer.Template>
                                 <!-- [port] Avalonia 的 TextBox 要求模板内含 TextPresenter(PART_TextPresenter) 承载文本编辑
                                      （WPF 由 PART_ContentHost 隐式创建，Avalonia 无此机制） -->
+                                <!-- [port] 必须把 VerticalContentAlignment 传给 TextPresenter：
+                                     Avalonia 的 TextPresenter 默认拉伸填满、文字从顶部开始画，
+                                     不绑这条的话单行输入框里的文字会顶对齐（上游 WPF 是居中的）。 -->
                                 <TextPresenter x:Name="PART_TextPresenter"
+                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                                Text="{TemplateBinding Text, Mode=TwoWay}"
                                                PasswordChar="{TemplateBinding PasswordChar}"
                                                RevealPassword="{TemplateBinding RevealPassword}"

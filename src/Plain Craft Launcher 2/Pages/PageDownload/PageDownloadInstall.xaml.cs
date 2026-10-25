@@ -888,7 +888,14 @@ public partial class PageDownloadInstall : MyPageRight
     {
         if (isSelectNameChanging)
             return;
-        isSelectNameEdited = true;
+        // [port] 不能只靠 isSelectNameChanging 判断"这是不是程序性赋值"：
+        //        Avalonia 的 TextChanged 触发时机与 WPF 不同（可能延后到标志位复位之后），
+        //        于是 SelectNameUpdate() 里自己写进去的自动名称会被当成"用户手动编辑"，
+        //        把 isSelectNameEdited 永久置真 —— 表现就是「选择/移除模组加载器后实例名不再自动变化」。
+        //        这里改为看"新值是否等于自动生成的名字"，是则不算用户编辑。
+        if (_vanillaName is not null &&
+            !string.Equals(TextSelectName.Text, GetSelectName(), StringComparison.Ordinal))
+            isSelectNameEdited = true;
         ReloadSelected();
     }
 

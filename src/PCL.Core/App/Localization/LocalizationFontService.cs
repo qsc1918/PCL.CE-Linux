@@ -137,36 +137,41 @@ public static class LocalizationFontService
 
     private static IReadOnlyList<string> _GetDefaultFamilyNames(LocalizationFontProfile profile)
     {
-        // [port] ⚠️ 内嵌英文字体（avares://PCL/Resources/#PCL English）只在 Windows 上置于链首。
-        //        在 Linux 上它会让 Avalonia 的文本排版产出"零长度文本行"，使
-        //        TextLayout.CreateTextLines 的 while(true) 永不推进：UI 线程被占满、
-        //        原生内存以 ~200MB/s 暴涨、窗口停在 Opacity=0 看起来全黑/全透明。
-        //        这里新增 GetPlatformFamilyNames()：非 Windows 时改用系统中文字体开头。
-        //        （改为纯系统字体链后实测：内存恒定 251MB、CPU 29%、窗口正常渲染。）
-        var head = OperatingSystem.IsWindows()
-            ? new[] { PclEnglishFont }
-            : Array.Empty<string>();
-
+        // [port] ⚠️ 内嵌字体（avares://PCL/Resources/#PCL English）只含拉丁字形，绝不能放在字体链首位。
+        //
+        //        放在首位时，所有中文都要走"首选字体缺字形 → 回退"这条路，而 Avalonia 12 的
+        //        TextFormatter 在回退路径上会产出「零长度文本行」（CreateEmptyTextLine），
+        //        而 TextLayout.CreateTextLines 是 while(true) 且不检查 line.Length，
+        //        _textSourceLength += 0 永不推进 ⇒ 无限循环，每轮新建一个 GlyphRunImpl + SKFont。
+        //        表现就是：UI 线程 100% 占用、原生内存以 ~200MB/s 暴涨、窗口不刷新（无响应）。
+        //
+        //        实测结论（2026-10-25）：
+        //          · Linux 上窗口全黑 + 内存暴涨 ← 同一个原因（Linux 没有 YaHei，直接全挂）
+        //          · Windows 上点"启动游戏"卡死 ← 同一个原因（只在特定 TextBlock 上触发）
+        //          把链首换成系统字体后两者都消失，游戏能正常启动。
+        //
+        //        所以：系统字体在前（拉丁+中文都由它出字形，不产生回退 run），
+        //        内嵌字体挪到链尾只作为最后兜底。
         return profile switch
         {
             LocalizationFontProfile.English =>
-                [.. head, "Segoe UI", "Microsoft YaHei UI", .. _CrossPlatformCjkFallbacks],
+                ["Segoe UI", "Microsoft YaHei UI", .. _CrossPlatformCjkFallbacks, PclEnglishFont],
 
             LocalizationFontProfile.SimplifiedChinese =>
-                [.. head, "Microsoft YaHei UI", "Segoe UI", .. _CrossPlatformCjkFallbacks],
+                ["Microsoft YaHei UI", "Segoe UI", .. _CrossPlatformCjkFallbacks, PclEnglishFont],
 
             LocalizationFontProfile.TraditionalChinese =>
-                [.. head, "Microsoft JhengHei UI", "Microsoft YaHei UI", "Segoe UI", .. _CrossPlatformCjkFallbacks],
+                ["Microsoft JhengHei UI", "Microsoft YaHei UI", "Segoe UI", .. _CrossPlatformCjkFallbacks, PclEnglishFont],
 
             LocalizationFontProfile.Japanese =>
-                [.. head, "Yu Gothic UI", "Microsoft YaHei UI", "Segoe UI",
-                    "Noto Sans CJK JP", "IPAexGothic", .. _CrossPlatformCjkFallbacks],
+                ["Yu Gothic UI", "Microsoft YaHei UI", "Segoe UI",
+                    "Noto Sans CJK JP", "IPAexGothic", .. _CrossPlatformCjkFallbacks, PclEnglishFont],
 
             LocalizationFontProfile.Korean =>
-                [.. head, "Malgun Gothic", "Microsoft YaHei UI", "Segoe UI",
-                    "Noto Sans CJK KR", "Nanum Gothic", .. _CrossPlatformCjkFallbacks],
+                ["Malgun Gothic", "Microsoft YaHei UI", "Segoe UI",
+                    "Noto Sans CJK KR", "Nanum Gothic", .. _CrossPlatformCjkFallbacks, PclEnglishFont],
 
-            _ => [.. head, "Segoe UI", "Microsoft YaHei UI", .. _CrossPlatformCjkFallbacks]
+            _ => ["Segoe UI", "Microsoft YaHei UI", .. _CrossPlatformCjkFallbacks, PclEnglishFont]
         };
     }
 

@@ -12,7 +12,7 @@
     x:Name="WindMain" x:Class="PCL.FormMain"
     Topmost="True" Title="PCL CE Linux" MinHeight="470" MinWidth="810"
     ScrollViewer.VerticalScrollBarVisibility="Disabled" Icon="avares://PCL/Images/icon.ico"
-    CanResize="True" Background="{x:Null}" d:DesignWidth="870" d:DesignHeight="520" Width="850" Height="500"
+    CanResize="True" Background="{DynamicResource ColorBrushBg0}" d:DesignWidth="870" d:DesignHeight="520" Width="850" Height="500"
     WindowStartupLocation="CenterScreen"
     ExtendClientAreaToDecorationsHint="True"
     WindowDecorations="Full" TransparencyLevelHint="None">
@@ -34,6 +34,9 @@
          · WPF AllowDrop → Avalonia 无该属性（拖拽由 DragDrop.* 处理器承载）；
          · WPF ResizeMode="CanResize" → Avalonia CanResize="True"；
          · WPF ExtendClientAreaChromeHints → 删除；Panel.ZIndex（Avalonia 无）→ 依赖子元素声明顺序。 -->
+    <!-- [port] Window.Background 原本是 {x:Null}（照搬 WPF 的 AllowsTransparency=False 语义），
+         但 Avalonia 下客户端区域就完全不被绘制：内容圆角/边距之外会透出桌面，
+         表现为窗口四周一圈"透明边缘"。这里给它一个主题底色。 -->
     <Grid x:Name="RootGrid" UseLayoutRounding="True">
         <!-- [port] 全局：WPF Visibility="Visible/Collapsed" → Avalonia IsVisible="True/False"（Avalonia 无 Visibility 枚举）；本文件所有 Visibility 属性均已按此转换。 -->
         <Grid.RenderTransform>

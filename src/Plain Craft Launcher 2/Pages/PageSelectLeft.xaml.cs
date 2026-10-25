@@ -194,6 +194,7 @@ public partial class PageSelectLeft : MyPageLeft, IRefreshable
                 // [port] WPF AllowDrop/事件直连 → Avalonia DragDrop 附加属性与附加事件（无 CLR 事件包装）
                 DragDrop.SetAllowDrop(newItem, true);
                 newItem.PointerPressed += ModMain.frmSelectLeft.Item_PointerPressed;
+                newItem.PointerMoved += ModMain.frmSelectLeft.Item_PointerMoved;
                 DragDrop.AddDragEnterHandler(newItem, ModMain.frmSelectLeft.Item_DragEnter);
                 DragDrop.AddDragOverHandler(newItem, ModMain.frmSelectLeft.Item_DragOver);
                 DragDrop.AddDragLeaveHandler(newItem, ModMain.frmSelectLeft.Item_DragLeave);
@@ -753,20 +754,74 @@ public partial class PageSelectLeft : MyPageLeft, IRefreshable
 
     // [port] 拖拽开始：WPF 用 MouseMove + 左键按住启动拖拽；Avalonia 12 的 DragDrop.DoDragDropAsync 需要
     // PointerPressedEventArgs（只能在 PointerPressed 里发起），故事件改绑到 PointerPressed。
+    // 拖拽起始点/目标。
+    // [port] 上游 WPF 的 DragDrop.DoDragDrop 是在鼠标「移动」过程中调用的（按下只记录起点，
+    //        超过系统拖拽阈值才真正开始拖）。之前的移植在 PointerPressed 里立刻调用
+    //        DoDragDropAsync，于是每次左键按下都马上进入拖拽：拖拽会捕获指针，
+    //        MyListItem 的 PointerReleased 再也收不到，列表项点击整体失效。
+    //        实际表现就是「左键点文件夹没反应，右键反而能切换」。
+    private const double DragThreshold = 4d;
+    private Point? _dragStartPoint;
+    private MyListItem? _dragItem;
+    // DoDragDropAsync 需要按下事件参数（Avalonia 12 的签名是 PointerPressedEventArgs），
+    // 而真正发起拖拽是在 PointerMoved 里，故缓存按下时的那一份。
+    private PointerPressedEventArgs? _dragPressArgs;
+    private bool _isDragging;
+
     private void Item_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         var item = (MyListItem)sender!;
-        if (!e.GetCurrentPoint(item).Properties.IsLeftButtonPressed) return;
+        var point = e.GetCurrentPoint(item);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            _dragStartPoint = null;
+            _dragItem = null;
+            _dragPressArgs = null;
+            return;
+        }
+
+        // 只记录起点，不启动拖拽（见字段处注释）
+        _dragStartPoint = point.Position;
+        _dragItem = item;
+        _dragPressArgs = e;
+        _isDragging = false;
+    }
+
+    private void Item_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragItem is null || _dragStartPoint is null || _isDragging) return;
+
+        // 按键已松开则放弃这次拖拽
+        if (!e.GetCurrentPoint(_dragItem).Properties.IsLeftButtonPressed)
+        {
+            _dragStartPoint = null;
+            _dragItem = null;
+            _dragPressArgs = null;
+            return;
+        }
+
+        var delta = e.GetPosition(_dragItem) - _dragStartPoint.Value;
+        if (Math.Abs(delta.X) < DragThreshold && Math.Abs(delta.Y) < DragThreshold) return;
+
+        var item = _dragItem;
+        _isDragging = true;
         try
         {
             // [port] WPF DragDrop.DoDragDrop(item, object, effects) → Avalonia IDataTransfer + DoDragDropAsync（异步）
             var data = new DataTransfer();
-            data.Add(DataTransferItem.Create(McFolderFormat, (ModFolder.McFolder)item.Tag));
-            _ = DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move);
+            data.Add(DataTransferItem.Create(McFolderFormat, (ModFolder.McFolder)item.Tag!));
+            _ = DragDrop.DoDragDropAsync(_dragPressArgs!, data, DragDropEffects.Move);
         }
         catch (Exception ex)
         {
             ModBase.Log(ex, "开始拖拽操作失败");
+        }
+        finally
+        {
+            _dragStartPoint = null;
+            _dragItem = null;
+            _dragPressArgs = null;
+            _isDragging = false;
         }
     }
 

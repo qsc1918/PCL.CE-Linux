@@ -25,6 +25,14 @@ import zipfile
 # 这些文件名在 zip 里强制 0755（其余沿用原文件的权限）
 EXECUTABLES = {"PCL", "run.sh", "PCL.sh"}
 
+# 源目录顶层若出现这些名字，说明是「运行时生成的数据」，绝不能打进发布包：
+#   PCL / PCL-Data  —— 配置、日志、缓存（Windows 叫 PCL，Linux 叫 PCL-Data）
+#   .minecraft      —— 测试时下载的游戏文件
+#   其余是调试残留。
+SKIP_TOP_DIRS = {"PCL", "PCL-Data", ".minecraft", "obj", "bin"}
+SKIP_TOP_FILES = {"tbprobe.txt", "uidump.txt"}
+SKIP_SUFFIXES = (".dmp", ".pdb", ".log")
+
 
 def add_tree(zf: zipfile.ZipFile, src: str, prefix: str) -> int:
     src = os.path.normpath(src)
@@ -32,7 +40,12 @@ def add_tree(zf: zipfile.ZipFile, src: str, prefix: str) -> int:
     count = 0
     for root, dirs, files in os.walk(src):
         dirs.sort()
+        # 只在源目录的第一层做黑名单过滤
+        if os.path.normpath(root) == src:
+            dirs[:] = [d for d in dirs if d not in SKIP_TOP_DIRS]
         for name in sorted(files):
+            if os.path.normpath(root) == src and (name in SKIP_TOP_FILES or name.endswith(SKIP_SUFFIXES)):
+                continue
             full = os.path.join(root, name)
             rel_inside = os.path.relpath(full, src).replace("\\", "/")
             arcname = f"{prefix}/{rel_inside}" if prefix else rel_inside

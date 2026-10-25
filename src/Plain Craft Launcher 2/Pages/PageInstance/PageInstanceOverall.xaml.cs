@@ -735,8 +735,16 @@ public partial class PageInstanceOverall : MyPageRight
 
     // 删除实例
     // 修改此代码时，同时修改 PageSelectRight 中的代码
+    // [port] 删除确认会走 ModMain.MyMsgBox 的模态泵（UI 线程上 PushFrame）。
+    //        Avalonia 的嵌套泵会把指针事件队列再处理一遍，于是同一次点击可能把本处理器
+    //        重入一次，表现为"确认框弹了两次/点了确定又弹一个"。这里加重入保护。
+    private static bool _deleteConfirmShowing;
+
     private void BtnManageDelete_Click(object sender, PointerPressedEventArgs e)
     {
+        if (_deleteConfirmShowing)
+            return;
+        _deleteConfirmShowing = true;
         try
         {
             var isShiftPressed = false /* [port] Keyboard.IsKeyDown(Key.LeftShift) */ || false /* [port] Keyboard.IsKeyDown(Key.RightShift) */;
@@ -810,6 +818,10 @@ public partial class PageInstanceOverall : MyPageRight
                 $"删除实例 {PageInstanceLeft.McInstance.Name} 失败",
                 ModBase.LogLevel.Msgbox,
                 userSummary: Lang.Text("Instance.Overall.Error.OperationFailed"));
+        }
+        finally
+        {
+            _deleteConfirmShowing = false;
         }
     }
 
