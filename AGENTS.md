@@ -37,9 +37,18 @@
 5. 频繁 commit；给用户的问题攒到最后批量问。
 6. 工具约束：pwsh 读中文日志用 `[System.Text.Encoding]::GetEncoding(936)`（GBK）；`[System.IO.File]` 用绝对路径；.ps1 脚本纯 ASCII。
 
-## 当前状态（2026-10-18）
+## 当前状态（2026-10-25）
 
-**一句话**：编译 0 错误、Windows 运行正常、**Linux 能启动且主窗口完整渲染**（原唯一阻塞已修复）。
+**一句话**：编译 0 错误、Windows/Linux 均可用、**游戏能真正启动**（"启动即无响应"已修复）。
+
+> ⚠️ **2026-10-25 重要更正**：之前的"Linux 缺字体"归因不完整。真根因是
+> **字体链把只含拉丁字形的内嵌字体 `PCL English` 放在了首位**，导致中文全部走字体回退，
+> 在 Avalonia 12 上产出零长度文本行 → `TextLayout.CreateTextLines` 死循环。
+> **Windows 也会中招**（点启动游戏即卡死），不只是 Linux。已修：系统字体在前、内嵌字体挪到链尾。
+> 详见 `docs/LINUX-BLANK-WINDOW.md` 顶部的「⭐⭐ 二次修正」。
+
+> ⚠️ 排查工具心得：`<Style Selector="TextBlock">` **不匹配子类**，用 `ProbeTextBlock : TextBlock`
+> 做探针会丢失全局样式（字体/裁剪），测出来的不是真实条件 —— 这次因此绕了很久。
 
 - ✅ 编译 0 错误（C# 从 10564 清零，XAML 从 792 清零）
 - ✅ Windows 运行稳定，`--pagetest` 自检 **59 通过 / 2 失败**（2 项为已知上游缺口），0 FTL / 0 ERR

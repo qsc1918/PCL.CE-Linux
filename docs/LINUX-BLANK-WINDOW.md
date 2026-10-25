@@ -1,10 +1,70 @@
 # Linux 上窗口全黑 / CPU 内存暴涨 —— 排查档案
 
-> **状态**：✅ **已修复并推送**（commit `6baef60`，2026-10-18）。
+> **状态**：✅ **已修复**（2026-10-25 二次修正，commit `0ff1779`）。
+> **先看下面的「⭐⭐ 二次修正」** —— 2026-10-18 的结论方向对但归因错：
+> 不是"Linux 缺字体"，而是"只含拉丁字形的内嵌字体被放在了字体链首位"，Windows 同样会中招。
 > **真根因与本节之前的所有结论都不同** —— 前几节（透明度、嵌套消息泵、动画、消息框、滚动条振荡）
 > 都是**症状链上的一环或误判**，不要照着它们改代码。直接看下面的「⭐ 最终结论」。
 > **建档原因**：这是移植过程中最难的一个问题，跨了 4 个会话、3 任 AI，教训比结论更值钱。
 > 最后更新：2026-10-18
+
+---
+
+# ⭐⭐ 二次修正（2026-10-25）：根因还要更上游一层
+
+> 2026-10-18 那次的结论是「Linux 缺中文字体，所以排版产出零长度行」。**方向对，但归因错了。**
+> 真正的原因不是"Linux 缺字体"，而是**字体链把只含拉丁字形的内嵌字体放在了首位**。
+
+## 决定性证据
+
+**Windows 上也会犯同样的病。** 用户报「点启动游戏后界面无响应」，我复现后拿到：
+
+```
+t=2s   CPU 11.0s  内存 1466MB  RESP=False
+t=24s  CPU 31.3s  内存 5628MB  RESP=False     ← 内存 ~250MB/s 暴涨
+```
+
+Mini 转储（18MB，`dotnet-dump collect --type Mini`，秒级可分析）的主线程栈与当初 Linux 一模一样：
+
+```
+TextLineImpl.CreateLineMetrics
+← TextLineImpl.FinalizeLine
+← TextFormatterImpl.CreateEmptyTextLine        ← 零长度行
+← TextFormatterImpl.PerformTextWrapping
+← TextLayout.CreateTextLines                    ← while(true) 不推进
+← TextLayout..ctor ← TextBlock.CreateTextLayout
+← TextBlock.MeasureOverride ← LayoutManager.Measure
+← MediaContext.Render ← Win32Platform.WndProc
+```
+
+## 变量隔离（关键，且走了弯路）
+
+我一度以为是 `WrapWithOverflow`、`TextTrimming=CharacterEllipsis`、`MaxWidth`、极小宽度……
+于是写了个 `ProbeTextBlock : TextBlock` 加进树里打印约束。**结果探针从不卡死，而真控件卡死。**
+
+原因：Avalonia 的 `<Style Selector="TextBlock">` **不匹配子类**。探针因此没拿到全局样式，
+`ff=$Default`、`trim=None` —— 它测的压根不是真实条件。这也解释了 2026-10-18 那次
+「换成子类就修好了」的假象：不是子类解决了问题，是子类丢了样式。
+
+**真正有效的对照实验**：把全局 `Style Selector="TextBlock"` 的 `FontFamily` 临时改成
+`Microsoft YaHei UI`（纯系统字体），其余不动 —— 卡死立刻消失，游戏真的启动了：
+
+```
+[Launch] 已启动游戏进程：C://Program Files\Zulu\zulu-25\bin\javaw.exe
+[UI] 弹出提示：26.3 启动成功！
+```
+
+## 所以正确结论是
+
+`avares://PCL/Resources/#PCL English` 只含拉丁字形。它排在链首时，**每一段中文都要走字体回退**，
+而 Avalonia 12 的回退路径在特定条件下会产出零长度文本行 → `CreateTextLines` 死循环。
+
+- Linux：没有 YaHei 兜底 ⇒ 整个 UI 全部中招 ⇒ 窗口全黑、内存暴涨。
+- Windows：YaHei 存在 ⇒ 绝大多数文本正常，只有少数 TextBlock 踩到边界 ⇒ 平时看着没事，
+  一点启动就卡死。**两个平台是同一个 bug，不是一个 Linux 问题 + 一个 Windows 问题。**
+
+修复（commit `0ff1779`）：**系统字体在前**（拉丁和中文都由它出字形，不产生回退 run），
+内嵌字体挪到**链尾**只作最后兜底。
 
 ---
 
