@@ -11,7 +11,8 @@
 </div>
 
 ---
-
+## 由于官方版已经在做Avalonia重写，这个仓库归档
+## 新的一年，辞旧迎新
 ## ⚠️ 第三方声明（请先读这一段）
 
 **PCL CE Linux** 是**第三方**基于 [PCL](https://github.com/Meloong-Git/PCL)（作者：**龙腾猫跃**）与
